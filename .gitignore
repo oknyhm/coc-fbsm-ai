@@ -25,7 +25,7 @@ apks/
 runtime/
 
 # Experiment outputs & recordings
-results/
+/results/
 *.mp4
 *.mkv
 *.avi

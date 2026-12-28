@@ -6,6 +6,7 @@ Run from repository root:
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 from src.planning.macro_plan import analyze_base, compile_macro_plan
 from src.planning.macro_search import generate_initial_macro_plans
@@ -15,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     layout_path = ROOT / "layouts/th19-batch1/th19-atrasis-08.json"
     doc = load_th19_layout_as_legend1_doc(layout_path)
     base = analyze_base(doc["level"])

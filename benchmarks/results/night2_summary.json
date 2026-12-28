@@ -1,0 +1,67 @@
+{
+  "experiment": "P4.10.6 Night 2 (WSL2 8-worker autonomous run)",
+  "environment": {
+    "battle_modifier": 92000001,
+    "defending_cc": "4x Ice Golem (maxed)",
+    "noise_profile": "empirical",
+    "holdout_seeds": [
+      620801,
+      620802,
+      620803,
+      620804,
+      620805,
+      620806,
+      620807,
+      620808,
+      620809,
+      620810,
+      620811,
+      620812,
+      620813,
+      620814,
+      620815,
+      620816
+    ],
+    "workers": 8,
+    "total_sim_calls": 87764,
+    "planned_bases": 200,
+    "evaluated_bases": 198,
+    "excluded_bases_in_historical_run": [
+      "BaseA_r4",
+      "BaseC_r7"
+    ],
+    "stage_a_exact_budget_per_arm": 84,
+    "stage_b_target_exact_budget": 176,
+    "stage_c_deep_bases": 110
+  },
+  "q1_equal_budget_ab_dev12": {
+    "bases": 12,
+    "runs_per_arm": 192,
+    "lane_v2_3star": 2,
+    "lane_v2_1star": 20,
+    "lane_v2_th": 172,
+    "lane_v2_mean_dest": 83.45,
+    "gm_v3_3star": 41,
+    "gm_v3_1star": 5,
+    "gm_v3_th": 187,
+    "gm_v3_mean_dest": 89.87
+  },
+  "q2_ab_preselected_single_run_198": {
+    "bases": 198,
+    "runs": 3168,
+    "n_3star": 675,
+    "n_1star": 192,
+    "n_th": 2979,
+    "mean_dest": 90.96,
+    "bases_ge1_3star": 111,
+    "bases_ge2_3star": 91,
+    "bases_16of16_3star": 4
+  },
+  "q3_posthoc_multi_round_coverage_198": {
+    "bases": 198,
+    "note": "Post-hoc max(Stage A+B, Stage C deep) on held-out seeds 620801..620816; represents multi-round search coverage, NOT single-shot preselected win rate.",
+    "bases_ge1_3star": 143,
+    "bases_ge2_3star": 121,
+    "bases_16of16_3star": 7
+  }
+}

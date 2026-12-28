@@ -1,0 +1,17 @@
+case_id,analysis_group,plan_a_delivered,plan_a_total_s,plan_a_screen_cands,plan_a_n_3star,plan_a_n_2star,plan_a_n_1star,plan_a_n_th,plan_a_mean_dest,plan_b_delivered,plan_b_total_s,plan_b_screen_cands,plan_b_noisy_sims,plan_b_n_3star,plan_b_n_2star,plan_b_n_1star,plan_b_n_th,plan_b_mean_dest
+th19-atrasis-87,regression4,1,23.48,84,0,14,2,14,78.81,1,20.17,48,24,0,16,0,16,86.31
+th19-atrasis-06,regression4,1,23.92,92,1,14,1,15,85.31,1,18.53,48,24,0,16,0,16,84.62
+th19-next-28,regression4,1,23.14,84,0,16,0,16,80.81,1,20.11,48,24,0,15,1,15,82.94
+th19-public-07,regression4,1,23.9,84,0,16,0,16,82.81,1,20.66,48,24,0,16,0,16,80.31
+th19-atrasis-79,development12,1,23.1,76,0,16,0,16,88.19,1,20.02,44,24,0,15,1,15,89.06
+th19-atrasis-48,development12,1,24.3,76,4,12,0,16,92.69,1,21.23,44,24,1,14,1,15,92.94
+th19-next-167,development12,1,24.27,68,0,15,1,15,86.0,1,20.75,36,24,0,14,2,14,87.81
+th19-next-75,development12,1,22.27,68,0,5,11,5,84.31,1,24.18,44,32,0,8,8,8,88.44
+th19-public-70,development12,1,23.14,68,2,7,7,9,80.31,1,22.74,44,24,0,16,0,16,75.25
+th19-public-48,development12,1,23.33,60,0,16,0,16,91.0,1,22.49,36,24,0,16,0,16,91.0
+th19-atrasis-99,development12,1,23.06,68,7,6,3,13,96.56,1,23.02,44,24,9,6,1,15,97.0
+th19-atrasis-61,development12,1,24.2,76,1,7,8,8,85.69,1,22.44,44,24,2,6,8,8,78.25
+th19-next-70,development12,1,22.71,60,0,4,12,4,88.88,1,22.34,36,24,0,15,1,15,87.19
+th19-next-198,development12,1,22.31,60,1,15,0,16,84.56,1,21.45,36,24,0,16,0,16,82.81
+th19-public-40,development12,1,23.92,60,1,15,0,16,85.69,1,23.35,36,24,0,16,0,16,84.88
+th19-public-23,development12,1,23.73,68,3,2,11,5,91.56,1,20.36,36,24,2,13,1,15,87.38

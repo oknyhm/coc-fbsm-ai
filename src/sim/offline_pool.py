@@ -67,8 +67,11 @@ def _require_engine() -> None:
 
 
 def digest(path: Path) -> str:
+    h = hashlib.sha256()
     with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def install(root: Path, *, apply_combat_patches: bool = False) -> list[str]:
