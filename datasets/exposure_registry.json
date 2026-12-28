@@ -1,0 +1,51 @@
+{
+  "schema": "th19-exposure-registry-v1",
+  "audited_at": "2026-12-27",
+  "policy": "P4.9.1-P2",
+  "note": "Standalone immutable exposure registry merged into th19_splits.json whenever splits are regenerated so exposed val/test bases can NEVER silently lose their exposure flag.",
+  "exposed_splits": {
+    "val": {
+      "exposed": true,
+      "exposed_count": 14,
+      "source": "results/p4_7_atrasis_videos/campaign_summary.json",
+      "reason": "Prescreened during P4.7 demo candidate selection"
+    },
+    "test": {
+      "exposed": true,
+      "exposed_count": 15,
+      "source": "results/p4_7_atrasis_videos/campaign_summary.json",
+      "reason": "Prescreened during P4.7 demo candidate selection (0/60 3*, mean 76.93%)"
+    }
+  },
+  "exposed_base_ids": [
+    "th19-atrasis-11",
+    "th19-atrasis-12",
+    "th19-atrasis-13",
+    "th19-atrasis-14",
+    "th19-atrasis-15",
+    "th19-atrasis-16",
+    "th19-atrasis-17",
+    "th19-atrasis-18",
+    "th19-atrasis-19",
+    "th19-atrasis-20",
+    "th19-atrasis-21",
+    "th19-atrasis-22",
+    "th19-atrasis-23",
+    "th19-atrasis-24",
+    "th19-atrasis-25",
+    "th19-atrasis-26",
+    "th19-atrasis-27",
+    "th19-atrasis-28",
+    "th19-atrasis-29",
+    "th19-atrasis-30",
+    "th19-atrasis-31",
+    "th19-atrasis-32",
+    "th19-atrasis-33",
+    "th19-atrasis-34",
+    "th19-atrasis-35",
+    "th19-atrasis-36",
+    "th19-atrasis-37",
+    "th19-atrasis-38",
+    "th19-atrasis-39"
+  ]
+}

@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Proprietary game binaries & native runtime artifacts (NEVER commit!)
+*.apk
+*.xapk
+*.so
+*.dex
+*.tar
+*.tar.gz
+*.zip
+NathanNT-engine/
+assets/
+apks/
+runtime/
+
+# Experiment outputs & recordings
+results/
+*.mp4
+*.mkv
+*.avi
+*.png
+*.jpg
+*.jpeg
+*.sqlite
+*.db
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.github/modernize/
+.DS_Store
+Thumbs.db
