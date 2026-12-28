@@ -1,11 +1,13 @@
 # CoC-FBSM-AI (`coc-fbsm-ai`) · `v0.1.0 — Research Preview`
 
+[![Offline Unit Tests](https://github.com/oknyhm/coc-fbsm-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/oknyhm/coc-fbsm-ai/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/oknyhm/coc-fbsm-ai)](https://github.com/oknyhm/coc-fbsm-ai/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
 [![Pure Python Core](https://img.shields.io/badge/Core-Zero%20External%20Deps-brightgreen.svg)](pyproject.toml)
 
 > **A simulation-based hierarchical tactical planning, geometric optimization, and closed-loop control framework for Clash of Clans (TH19 · Legend I · Fireball Super Minion).**  
-> [中文主文档](README.md) · [Dataset & Licensing](DATASET.md) · [Sim-to-Real Study](docs/sim-to-real.md) · [Full Benchmarks](docs/benchmarks.md)
+> [中文主文档](README.md) · [Dataset & Licensing](DATASET.md) · [Sim-to-Real Study](docs/sim-to-real.md) · [Full Benchmarks](docs/benchmarks.md) · [Contributing](CONTRIBUTING.md)
 
 Given a structured TH19 village layout JSON, `coc-fbsm-ai` solves Fireball + Invisibility geometry, 3-Earthquake + Dragon Duke + Archer Queen snipe trajectories, Flame Flinger range/threat clearance, and delayed multi-hero routing, then evaluates candidate plans under explicit observation/execution latency and empirical touch-error noise. **Currently uses heuristic planning + 4-gene evolutionary search (no neural networks trained yet).**
 
@@ -24,6 +26,10 @@ Given a structured TH19 village layout JSON, `coc-fbsm-ai` solves Fireball + Inv
 | Opening: Dual-Invis Geometry + Warden Fireball + 2 EQ | Mid-Game: 3 EQ → Dragon Duke Dash → Instant Giant Arrow |
 | :---: | :---: |
 | ![Opening Fireball](docs/media/fbsm2.gif) | ![Snipe Combo](docs/media/fbsm3.gif) |
+
+### Static Planner Blueprint (Pure Python: `python -m examples.visualize_plan`)
+
+![Static Tactical Plan Blueprint](docs/media/tactical_plan_demo.svg)
 
 ---
 
@@ -52,7 +58,7 @@ All metrics below are reproducible in <1 s via `python benchmarks/results/reprod
 1. **Equal-Budget Planner A/B (12 dev bases × 16 held-out empirical seeds = 192 runs/arm, 116 selection sims/base)**:
    - Baseline `lane_v2`: **`2/192` (`1.0%`)** 3★, `20/192` (`10.4%`) `<=1★`, `89.6%` TH, `83.45%` mean destruction.
    - 4-gene closed-loop `gm_v3`: **`41/192` (`21.4%`)** 3★, **`5/192` (`2.6%`)** `<=1★`, **`97.4%`** TH, **`89.87%`** mean destruction.
-2. **Preselected Single-Run Performance (Stage A+B, 198 D4-unique bases × 16 seeds = 3,168 runs)**:
+2. **Preselected Single-Run Performance (Stage A `16/16` + Stage B `182/184` = 198 D4-unique bases × 16 seeds = 3,168 runs)**:
    - Single-run noisy 3★ rate: **`675/3168` (`21.31%`)**, `<=1★` `6.1%`, `94.0%` TH, `90.96%` mean destruction.
    - Bases with `>=1/16` 3★: `111/198` (`56.1%`); `>=2/16`: `91/198` (`46.0%`); `16/16` on this seed batch: **`4/198`**.
 3. **Post-Hoc Multi-Round Coverage (Stage A+B + 110 Stage C deep-searched bases, 198 bases)**:

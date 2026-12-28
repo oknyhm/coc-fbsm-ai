@@ -32,7 +32,9 @@
     ],
     "stage_a_exact_budget_per_arm": 84,
     "stage_b_target_exact_budget": 176,
-    "stage_c_deep_bases": 110
+    "stage_c_deep_bases": 110,
+    "stage_a_evaluated": 16,
+    "stage_b_evaluated": 182
   },
   "q1_equal_budget_ab_dev12": {
     "bases": 12,
@@ -62,6 +64,7 @@
     "note": "Post-hoc max(Stage A+B, Stage C deep) on held-out seeds 620801..620816; represents multi-round search coverage, NOT single-shot preselected win rate.",
     "bases_ge1_3star": 143,
     "bases_ge2_3star": 121,
-    "bases_16of16_3star": 7
+    "bases_16of16_3star": 7,
+    "deep_110_mean_dest": 91.57
   }
 }

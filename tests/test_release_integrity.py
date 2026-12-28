@@ -40,6 +40,20 @@ class TestReleaseIntegrity(unittest.TestCase):
         self.assertEqual((l25["dev12_plan_a_1star"], l25["dev12_plan_b_1star"]), (53, 23))
         self.assertEqual((l25["dev12_plan_a_3star"], l25["dev12_plan_b_3star"]), (19, 14))
 
+    def test_night2_per_base_stage_counts_and_nonzero_deep_destruction(self) -> None:
+        csv_path = ROOT / "benchmarks/results/night2_per_base.csv"
+        with csv_path.open(encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 198)
+        self.assertEqual(sum(r["stage"] == "A" for r in rows), 16)
+        self.assertEqual(sum(r["stage"] == "B" for r in rows), 182)
+        deep_rows = [r for r in rows if r["stage_c_deep_run"] == "1"]
+        self.assertEqual(len(deep_rows), 110)
+        deep_dests = [float(r["deep_mean_dest"]) for r in deep_rows]
+        self.assertGreater(min(deep_dests), 50.0, "Stage C deep_mean_dest must never silently export as 0.0")
+        self.assertLessEqual(max(deep_dests), 100.0)
+        self.assertAlmostEqual(sum(deep_dests) / len(deep_dests), 91.57, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

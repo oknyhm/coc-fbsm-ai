@@ -1,15 +1,17 @@
 # CoC-FBSM-AI (`coc-fbsm-ai`) · `v0.1.0 — Research Preview`
 
+[![Offline Unit Tests](https://github.com/oknyhm/coc-fbsm-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/oknyhm/coc-fbsm-ai/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/oknyhm/coc-fbsm-ai)](https://github.com/oknyhm/coc-fbsm-ai/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
 [![Pure Python Core](https://img.shields.io/badge/Core-Zero%20External%20Deps-brightgreen.svg)](pyproject.toml)
 
 > **A simulation-based tactical planning & closed-loop AI for Clash of Clans (TH19 · Legend I · Fireball Super Minion).**  
-> [English README](README_EN.md) · [数据集说明](DATASET.md) · [Sim-to-Real 一致性研究](docs/sim-to-real.md) · [实验报告](docs/benchmarks.md)
+> [English README](README_EN.md) · [数据集说明](DATASET.md) · [Sim-to-Real 一致性研究](docs/sim-to-real.md) · [实验报告](docs/benchmarks.md) · [参与贡献](CONTRIBUTING.md)
 
-基于**分层战术规划（Hierarchical Tactical Planning）**、**精确计算几何求解（Geometric Optimization）**、**事件驱动闭环控制（Closed-Loop Control）**、**有限时间预算抗噪搜索（Robust Anytime Search**与 **Sim-to-Real 误差建模** 的《部落冲突》19 本传奇一「火球超亡」离线战术 AI。
+**给 AI 一张十九本阵型，让它自己决定火球炸哪里、英雄从哪边进攻、投石车放在哪个角落，以及如何用有限的兵力争取三星。**
 
-给定一张结构化阵型，程序自动分析火球目标与隐身覆盖、英雄组合技、烈焰投石车清边和主力推进路线，并结合离线原生战斗仿真在时间和落点存在偏移的条件下筛选更稳健的进攻方案。**项目当前采用启发式规划 + 四基因进化搜索，尚未引入神经网络。**
+在工程实现上，这是一个基于**分层战术规划（Hierarchical Tactical Planning）**、**精确计算几何求解（Geometric Optimization）**、**事件驱动闭环控制（Closed-Loop Control）**、**有限时间预算抗噪搜索（Robust Anytime Search）**与 **Sim-to-Real 误差建模** 的《部落冲突》19 本传奇一「火球超亡」离线战术 AI。**项目当前采用启发式规划 + 四基因进化搜索，尚未引入神经网络。**
 
 | 项目 | 当前进展（`v0.1.0`） |
 |---|---|
@@ -26,6 +28,10 @@
 | 前戏：双隐身控圆 + 永王火球 + 2 地震 | 中段：先 3 震 → 龙爵火箭背包 → 女王瞬箭协同推进 |
 | :---: | :---: |
 | ![隐身精准火球前戏](docs/media/fbsm2.gif) | ![三震龙爵女王组合技](docs/media/fbsm3.gif) |
+
+### 静态规划器几何输出示例（纯 Python 直接运行 `python -m examples.visualize_plan` 生成）
+
+![静态战术规划可视化示例](docs/media/tactical_plan_demo.svg)
 
 ---
 
@@ -96,7 +102,7 @@ python -m unittest discover -s tests -p "test_*.py" -v
 ### 2. 基础方案单局表现 vs 多轮深搜事后覆盖率（198 张 D4 唯一阵型）
 | 要回答的问题 | 范围与口径 | 可核验结果 | 重要限制 |
 |---|---|---|---|
-| **事前预选基础方案的单局表现如何？** | Stage A+B 预选单个 `winner`（198 阵 × 16 种子 = `3,168` 局） | 单局三星 **`675/3168`（`21.31%`）**；`<=1★` `6.1%`；拿本 `94.0%`；均摧毁 `90.96%`；`>=1/16` 覆盖 `111/198` (`56.1%`)；`>=2/16` `91/198` (`46.0%`)；`16/16` 满分 **`4/198`** | Stage A（14 阵有效，`84` 精确候选）与 Stage B（184 阵，目标 `176` 精确候选）预算不同；历史运行跳过 2 条回放输入（当前版已修复加载） |
+| **事前预选基础方案的单局表现如何？** | Stage A+B 预选单个 `winner`（198 阵 × 16 种子 = `3,168` 局） | 单局三星 **`675/3168`（`21.31%`）**；`<=1★` `6.1%`；拿本 `94.0%`；均摧毁 `90.96%`；`>=1/16` 覆盖 `111/198` (`56.1%`)；`>=2/16` `91/198` (`46.0%`)；`16/16` 满分 **`4/198`** | Stage A 完成 `16/16` 阵（`84` 精确候选），Stage B 完成 `182/184` 阵（目标 `176` 精确候选，2 条回放输入在历史运行中加载失败，当前版已修复），合计 `198/200` 有效阵 |
 | **多轮搜索曾覆盖过多少张阵型？** | 在 A+B 基础上对 `110` 阵追加 Stage C 深搜（目标 `320` 精确候选），逐阵取两轮较高验证次数 | `>=1/16` **`143/198`（`72.2%`）**；`>=2/16` **`121/198`（`61.1%`）**；该批 16 种子满分 **`7/198`** | **`72.2%` 是多轮事后覆盖率**（合并时已查看验证结果），**不可当作事前单局三星概率** |
 
 ### 3. 25 秒墙钟限时基准：同时展示风控收益与三星代价
@@ -159,7 +165,7 @@ python -m unittest discover -s tests -p "test_*.py" -v
 - **P7 — 多模态 PolicyNet 候选生成 + 全新未知阵型盲测**：结合人类回放与高稳搜索解生成多样化起手策略，扩充至 300~500 张严格 D4 隔离的新阵型家族；
 - **P8 — 战中动态分支与强化学习（RL）**：当 AI 需要在战斗中途根据火球偏靶或英雄意外阵亡切换宏观分支时，再引入序列决策 RL。
 
-> 欢迎参与贡献！**无需原生引擎即可直接上手的任务**：改进 [src/sim/fireball_solver.py](src/sim/fireball_solver.py) 的多隐身几何求解或完善 [src/planning/macro_plan.py](src/planning/macro_plan.py) 的困难阵候选生成并附带单测；**有原生引擎环境可参与的任务**：基于 `live_25s_search.py` 的 `candidate_scorer` 钩子评测轻量级 ValueNet 排序模型。详见 [docs/roadmap.md](docs/roadmap.md)。
+> 欢迎参与贡献！详情见 **[CONTRIBUTING.md](CONTRIBUTING.md)** 与 [docs/roadmap.md](docs/roadmap.md)（包含无需原生引擎即可直接上手的任务，以及基于 `candidate_scorer` 钩子的 ValueNet 排序任务）。
 
 ---
 
