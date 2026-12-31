@@ -25,6 +25,8 @@ def segment_distance(point, start, end):
 class LaneSupport:
     def __init__(self, lane, base, attacker, plan, cancelled):
         self.base = base
+        self.focus_push = False
+        self.screen_zone = None
         self.center = lane["center"]
         self.blast = lane["blast"]
         self.aq_anchor_xy = lane.get("aq_anchor_xy")
@@ -168,6 +170,12 @@ class LaneSupport:
             anchor = self.last_hero_xy or self.center
             duke = (dd.tile_x, dd.tile_y) if dd else anchor
             positions = [(h.tile_x, h.tile_y) for h in heroes.values() if h.alive]
+            if self.focus_push and (dd or aq):
+                # A Warden still walking his original edge must not pull the
+                # main wave's rockets away from the Queen/Duke corridor.
+                core = [(h.tile_x,h.tile_y) for h in (dd,aq) if h and h.alive]
+                if core:
+                    positions = [p for p in positions if any(math.dist(p,c)<=14 for c in core)]
             choice = self.pick_wave(
                 state.defenses,
                 hp,
@@ -217,6 +225,8 @@ class LaneSupport:
             # intended blast succeeded if the Warden is still walking.
             _, spots = _warden_support(live, gw, (-100, -100), self.center)
             for pt in spots:
+                if self.screen_zone and now < self.screen_zone[0] and math.dist(pt,self.screen_zone[1])<4.75:
+                    continue
                 if any(math.dist(pt, prev) < 2 for prev in self.oven_spots):
                     continue
                 if self.aq_anchor_xy is not None and self.t_aq_tick > 0 and now < self.t_aq_tick:

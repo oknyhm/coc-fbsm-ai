@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections import deque
 import copy
 from dataclasses import asdict, dataclass
+from src.planning.route_value import Protection, protection, route_factor
 import math
 from typing import Any, Mapping, Sequence
 
@@ -229,6 +230,7 @@ class BaseAnalysis:
     redline_tiles: tuple[tuple[float, float], ...] = ()
     furnace_tiles: tuple[tuple[float, float], ...] | None = None
     hidden_hazards: tuple[DefenseBuilding, ...] = ()
+    protection_map: dict[int, Protection] | None = None
 
 
 @dataclass(frozen=True)
@@ -799,7 +801,83 @@ def _shifted_perimeter_entries(
     return out
 
 
-def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: bool = True) -> BaseAnalysis:
+_HIGH_HP_EQ_IDS: frozenset[int] = frozenset({
+    1000001,  # Town Hall
+    1000014,  # Clan Castle
+    1000077,  # Monolith
+    1000097,  # Crafting Station
+    1000086,  # Revenge Tower
+    1000089,  # Firespitter
+    1000027,  # Inferno Tower
+    1000067,  # Scattershot
+    1000021,  # X-Bow
+    1000079,  # Multi-Gear Tower
+    1000084,  # Multi-Archer Tower
+    1000085,  # Ricochet Cannon
+    1000102,  # Super Wizard Tower
+    1000108,  # Firecracker Tower
+    1000072,  # Spell Tower
+})
+
+
+def _optimize_fireball_eq_xy(
+    target: DefenseBuilding,
+    in_blast: list[DefenseBuilding],
+    th_xy: tuple[float, float],
+    cc_xy: tuple[float, float],
+    eq_radius: float = 4.7,
+) -> tuple[float, float]:
+    """Choose the 2x Earthquake center maximizing covered high-HP value inside Fireball splash.
+
+    Fragile buildings (Builder's Hut, Air Sweeper, Air Defense) already die to a bare Fireball;
+    biasing 2xEQ onto surviving high-HP core structures (Monolith, Crafting Station, Inferno,
+    Revenge Tower, Firespitter, TH, CC) yields far more actual kills per Fireball.
+    """
+    pts: list[tuple[float, float, float, float]] = []  # (cx, cy, half_w, weight)
+    for b in in_blast:
+        if b.data_id in _HIGH_HP_EQ_IDS:
+            hw = float(getattr(b, "half_w", 1.5))
+            pts.append((b.cx, b.cy, hw, max(2.0, _defense_weight(b))))
+    if math.hypot(th_xy[0] - target.cx, th_xy[1] - target.cy) <= FIREBALL_RADIUS + 0.25:
+        pts.append((th_xy[0], th_xy[1], 2.0, 5.5))
+    if math.hypot(cc_xy[0] - target.cx, cc_xy[1] - target.cy) <= FIREBALL_RADIUS + 0.25:
+        pts.append((cc_xy[0], cc_xy[1], 1.5, 6.0))
+    if not pts:
+        w_sum = sum(_defense_weight(b) for b in in_blast) or 1.0
+        return (
+            round(sum(b.cx * _defense_weight(b) for b in in_blast) / w_sum, 2),
+            round(sum(b.cy * _defense_weight(b) for b in in_blast) / w_sum, 2),
+        )
+    w_hi = sum(w for _, _, _, w in pts)
+    cands: list[tuple[float, float]] = [
+        (sum(x * w for x, _, _, w in pts) / w_hi, sum(y * w for _, y, _, w in pts) / w_hi),
+        (target.cx, target.cy),
+    ]
+    top_pts = sorted(pts, key=lambda p: -p[3])[:6]
+    for x, y, _, _ in top_pts:
+        cands.append((x, y))
+    for i in range(len(top_pts)):
+        for j in range(i + 1, len(top_pts)):
+            cands.append(((top_pts[i][0] + top_pts[j][0]) * 0.5, (top_pts[i][1] + top_pts[j][1]) * 0.5))
+
+    def _eq_score(cx: float, cy: float) -> tuple[float, float]:
+        covered = 0.0
+        margin_sum = 0.0
+        for px, py, hw, w in pts:
+            d = math.hypot(px - cx, py - cy)
+            # EQ hits building if center or footprint edge lies inside eq_radius
+            eff_r = eq_radius + min(0.6, hw * 0.35)
+            if d <= eff_r:
+                covered += w
+                margin_sum += (eff_r - d) * w
+        return (round(covered, 3), round(margin_sum, 3))
+
+    best_xy = max(cands, key=lambda p: _eq_score(p[0], p[1]))
+    return (round(best_xy[0], 2), round(best_xy[1], 2))
+
+
+def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: bool = True,
+                 route_aware: bool = False) -> BaseAnalysis:
     """Analyze any scouted TH19 base into Fireball candidates, hero flags, & red-line deployable geometry."""
     specs = load_building_specs()
     observed = extract_defenses_from_level(dict(level_doc), specs=specs, include_hidden_tesla=False)
@@ -847,6 +925,7 @@ def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: b
     cx = sum(b.cx for b in defs) / max(1, len(defs))
     cy = sum(b.cy for b in defs) / max(1, len(defs))
     vcenter = (cx, cy)
+    profiles = protection(level_doc,vis_buildings,defs,hero_flags,vcenter) if route_aware else None
 
     if not include_fireball_candidates:
         return BaseAnalysis(
@@ -857,6 +936,7 @@ def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: b
             village_center_xy=vcenter,
             deployable=grid,
             fb_candidates=(),
+            protection_map=profiles,
             hidden_hazards=hazards,
             hero_flag_xys=tuple(hero_flags),
             redline_tiles=redline,
@@ -868,19 +948,18 @@ def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: b
     corners = ((0.5, 0.5), (49.5, 0.5), (49.5, 49.5), (0.5, 49.5))
 
     for t in defs:
-        in_blast = [b for b in defs if math.hypot(b.cx - t.cx, b.cy - t.cy) <= FIREBALL_RADIUS]
-        val = sum(_defense_weight(b) for b in in_blast)
-        if math.hypot(th_xy[0] - t.cx, th_xy[1] - t.cy) <= FIREBALL_RADIUS:
+        in_blast = [b for b in defs if math.hypot(b.cx - t.cx, b.cy - t.cy) <= FIREBALL_RADIUS + 0.15]
+        val = sum(_defense_weight(b) * (profiles[b.uid].factor() if profiles and b.uid in profiles else 1.)
+                  for b in in_blast)
+        if math.hypot(th_xy[0] - t.cx, th_xy[1] - t.cy) <= FIREBALL_RADIUS + 0.15:
             val += 4.5
         # Bonus if Fireball directly deletes Clan Castle before CC troops ever spawn!
-        if math.hypot(cc_xy[0] - t.cx, cc_xy[1] - t.cy) <= FIREBALL_RADIUS - 0.3:
+        if math.hypot(cc_xy[0] - t.cx, cc_xy[1] - t.cy) <= FIREBALL_RADIUS - 0.15:
             val += 6.0
         if len(in_blast) < 2:
             continue
 
-        w_sum = sum(_defense_weight(b) for b in in_blast)
-        eq_x = sum(b.cx * _defense_weight(b) for b in in_blast) / w_sum
-        eq_y = sum(b.cy * _defense_weight(b) for b in in_blast) / w_sum
+        eq_x, eq_y = _optimize_fireball_eq_xy(t, in_blast, th_xy, cc_xy)
 
         ray_entry = _perimeter_point_along_ray(vcenter, (t.cx, t.cy), grid)
         near_corner = min(corners, key=lambda c: math.hypot(c[0] - t.cx, c[1] - t.cy))
@@ -896,9 +975,6 @@ def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: b
         for entry in dedup_entries:
             d_ent = math.hypot(t.cx - entry[0], t.cy - entry[1])
             danger_pen, lethal_actors = _gw_landing_danger(entry, t, defs, hero_flags, th_xy)
-            # User hard rule: NEVER drop Grand Warden into a high-danger landing zone —
-            # no amount of protection saves GW if he lands inside >=2 surviving Heroes/Guardian
-            # or heavy burst death-traps (danger_pen >= 8.5)! Skip and use safer entries instead.
             high_danger = (lethal_actors >= 2) or (danger_pen >= 8.5)
             sol = solve_invisibility_for_target(
                 entry, t, defs, max_spells=2, min_desired_margin=0.45, dist_margin=0.35
@@ -914,6 +990,37 @@ def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: b
                     walk_xy, t, defs_post_walk, max_spells=2, min_desired_margin=0.45, dist_margin=0.35
                 )
                 chosen_sol = sol if (sol.feasible and sol.bottleneck_margin >= sol_w.bottleneck_margin - 0.15) else sol_w
+                # Deep 2-Invis / 3-Invis ultra-deep core target pass (Crafting Station / Monolith / TH+CC core):
+                # First try 2-Invis after deeper walk (12.5t clear); if STILL infeasible or weak on an ultra-high-value
+                # core cluster (val >= 22.0), allow 3-Invis ultra-deep solving (max_spells=3)!
+                if (not chosen_sol.feasible or chosen_sol.bottleneck_margin < 0.10) and val >= 18.0:
+                    deep_ratio = min(0.45, 7.5 / max(1.0, d_ent))
+                    walk_deep = (entry[0] + (t.cx - entry[0]) * deep_ratio, entry[1] + (t.cy - entry[1]) * deep_ratio)
+                    defs_deep = [b for b in defs if b.uid == t.uid or b.dist_to_point(*entry) > 12.5]
+                    sol_d = solve_invisibility_for_target(
+                        walk_deep, t, defs_deep, max_spells=2, min_desired_margin=0.40, dist_margin=0.30
+                    )
+                    if sol_d.feasible and sol_d.bottleneck_margin >= 0.10:
+                        chosen_sol = sol_d
+                if (not chosen_sol.feasible or chosen_sol.bottleneck_margin < 0.15) and val >= 22.0:
+                    sol_3 = solve_invisibility_for_target(
+                        entry, t, defs, max_spells=3, min_desired_margin=0.40, dist_margin=0.30
+                    )
+                    if not (sol_3.feasible and sol_3.bottleneck_margin >= 0.15):
+                        deep_ratio = min(0.45, 7.5 / max(1.0, d_ent))
+                        walk_deep = (entry[0] + (t.cx - entry[0]) * deep_ratio, entry[1] + (t.cy - entry[1]) * deep_ratio)
+                        defs_deep = [b for b in defs if b.uid == t.uid or b.dist_to_point(*entry) > 12.5]
+                        sol_3w = solve_invisibility_for_target(
+                            walk_deep, t, defs_deep, max_spells=3, min_desired_margin=0.40, dist_margin=0.30
+                        )
+                        if sol_3w.feasible and sol_3w.bottleneck_margin > (sol_3.bottleneck_margin if sol_3.feasible else -99.0):
+                            sol_3 = sol_3w
+                    if sol_3.feasible and sol_3.bottleneck_margin >= 0.12:
+                        chosen_sol = sol_3
+                        if not high_danger and sol_3.num_spells == 3 and sol_3.bottleneck_margin >= 0.20:
+                            instant_ok = bool(sol_3.centers and all(b.dist_to_point(*entry) >= 0.0 for b in defs[:1])) and (
+                                solve_invisibility_for_target(entry, t, defs, max_spells=3, min_desired_margin=0.40, dist_margin=0.30).bottleneck_margin >= 0.18
+                            )
             if not chosen_sol.feasible or chosen_sol.bottleneck_margin < 0.10:
                 continue
             eff_score = (
@@ -921,6 +1028,7 @@ def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: b
                 + (3.0 if instant_ok else 0.0)
                 + (4.0 if instant_ok and any(b.data_id == MONOLITH_ID for b in in_blast) else 0.0)
                 + min(1.5, chosen_sol.bottleneck_margin) * 1.5
+                - (6.0 if len(chosen_sol.centers) >= 3 else 0.0)
                 - 0.12 * d_ent
                 - danger_pen
             )
@@ -961,13 +1069,14 @@ def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: b
 
     scored.sort(key=lambda c: (-c.splash_value, -c.invis_bottleneck))
     diverse: list[FireballCandidate] = []
-    # First pick up to 8 distinct Fireball targets (maintaining full target diversity!)
+    # Pick up to 10 distinct Fireball targets with 4.5t spacing (keeps Crafting Station / Monolith / TH-core
+    # distinct instead of 6.5t suppressing a 6.0t-away core target like Crafting Station on extra-156!)
     for c in scored:
-        if all(math.hypot(c.target_cx - d.target_cx, c.target_cy - d.target_cy) >= 6.5 for d in diverse):
+        if all(math.hypot(c.target_cx - d.target_cx, c.target_cy - d.target_cy) >= 4.5 for d in diverse):
             diverse.append(c)
-        if len(diverse) >= 8:
+        if len(diverse) >= 10:
             break
-    # Then append up to 4 high-value alternate-angle entries for top targets (>= 10t entry separation)
+    # Then append up to 2 high-value alternate-angle entries for top targets (>= 10t entry separation, max 12 total)
     for c in scored:
         if len(diverse) >= 12:
             break
@@ -987,6 +1096,7 @@ def analyze_base(level_doc: Mapping[str, Any], *, include_fireball_candidates: b
         village_center_xy=vcenter,
         deployable=grid,
         fb_candidates=tuple(diverse or scored[:4]),
+        protection_map=profiles,
         hidden_hazards=hazards,
         hero_flag_xys=tuple(hero_flags),
         redline_tiles=redline,
@@ -1233,6 +1343,17 @@ def solve_snipe_combos(
         return []
     kt_weights = [_snipe_weight(kt, cc_lured=cc_lured) for kt in key_targets]
     kt_high = [_is_high_threat_snipe(kt, cc_lured=cc_lured) for kt in key_targets]
+    profiles = base.protection_map if not legacy else None
+    route_cache = {}
+    def factor(k, entry):
+        if not profiles:
+            return 1.
+        key = (k,entry)
+        if key not in route_cache:
+            kt = key_targets[k]
+            route_cache[key] = route_factor(kt,profiles.get(kt.uid),entry,
+                                             base.village_center_xy,_firespitter_hits_point)
+        return route_cache[key]
 
     # 1. Build EXACT Giant Arrow rays (AQ red-line -> surviving anchor -> key targets)
     #    and EXACT Rocket Backpack rays (DD -> MapCenter (25, 25))!
@@ -1297,7 +1418,12 @@ def solve_snipe_combos(
             if has_any_high and not kt_high[j]:
                 continue
             a, b = key_targets[i], key_targets[j]
-            if math.hypot(a.cx - b.cx, a.cy - b.cy) <= (EQ_RADIUS - 0.35) * 1.90:
+            pair_limit = (EQ_RADIUS - 0.35) * 1.90
+            if profiles:
+                # Native extra-151 probe: a single quake damages both 3x3 buildings
+                # with centers 10.05 tiles apart. Use a conservative inner footprint.
+                pair_limit = 2 * (EQ_RADIUS - .35 + min(1., a.half_w, b.half_w))
+            if math.hypot(a.cx - b.cx, a.cy - b.cy) <= pair_limit:
                 eq_centers.append((0.5 * (a.cx + b.cx), 0.5 * (a.cy + b.cy)))
 
     # 3. Pair best aimed AQ + aimed DD + 3x EQ (strictly inside EQ_RADIUS - 0.35 = 4.35t for ±16st safety!)
@@ -1306,7 +1432,7 @@ def solve_snipe_combos(
     for ex, ey in eq_centers:
         eq_idxs = {
             idx for idx, kt in enumerate(key_targets)
-            if math.hypot(kt.cx - ex, kt.cy - ey) <= eq_eff_r
+            if math.hypot(kt.cx - ex, kt.cy - ey) <= eq_eff_r + (min(1.,kt.half_w) if profiles else 0.)
         }
         if not eq_idxs:
             continue
@@ -1389,6 +1515,14 @@ def solve_snipe_combos(
                     + th_bonus
                     + ff_clear
                 )
+                if profiles:
+                    # Scale both damage and the old flat high-threat bonuses. A cone facing
+                    # away from the push should not get a full high-threat bonus.
+                    for k in either_eq | all_hit_high:
+                        weight = kt_weights[k] * (2.8 if k in both_eq else 1.15 if k in either_eq else 0.)
+                        if kt_high[k]:
+                            weight += 4 + (22 if k in both_eq else 6 if k in either_eq else 0)
+                        score += weight * (factor(k,r_aq[0])-1)
                 if has_any_high and not eq_hit_high:
                     score -= 60.0
                 elif has_any_high and not triple_high:
@@ -1766,10 +1900,26 @@ def compile_macro_plan(plan: MacroPlan, base_doc: Mapping[str, Any], *, base_ana
         est_gw_xy = (gx + (target_b.cx - gx) * walk_frac, gy + (target_b.cy - gy) * walk_frac)
         defs_est = [b for b in base.defenses if b.uid == target_b.uid or b.dist_to_point(gx, gy) > 9.0]
 
+    max_invis_req = max(1, min(3, plan.fb_invis_budget))
     invis_sol = solve_invisibility_for_target(
-        est_gw_xy, target_b, defs_est, max_spells=max(1, min(2, plan.fb_invis_budget)), min_desired_margin=0.45, dist_margin=0.40
+        est_gw_xy, target_b, defs_est, max_spells=max_invis_req, min_desired_margin=0.45, dist_margin=0.40
     )
     invis_pts = list(invis_sol.centers) if (invis_sol.feasible and invis_sol.centers) else []
+    if max_invis_req == 3 and len(invis_pts) < 3:
+        # For explicit 3-Invis ultra-deep plans, solve against full unstripped defenses if defs_est
+        # dropped blockers (or was statically infeasible), so closed-loop receives full 3-slot budget
+        # (unused slots are still cancelled automatically by decide_max_margin_invis at live t_fb!).
+        sol_full = solve_invisibility_for_target(
+            est_gw_xy, target_b, list(base.defenses), max_spells=3, min_desired_margin=0.45, dist_margin=0.40
+        )
+        if sol_full.feasible and len(sol_full.centers) > len(invis_pts):
+            invis_pts = list(sol_full.centers)
+        elif not invis_pts:
+            sol_entry = solve_invisibility_for_target(
+                (gx, gy), target_b, list(base.defenses), max_spells=3, min_desired_margin=0.45, dist_margin=0.40
+            )
+            if sol_entry.feasible and sol_entry.centers:
+                invis_pts = list(sol_entry.centers)
 
     if instant_fb:
         # Evaluate landing-zone lethality to decide pre-Ice Golem tanking & pre-Invis cloak on GW!
@@ -1796,9 +1946,11 @@ def compile_macro_plan(plan: MacroPlan, base_doc: Mapping[str, Any], *, base_ana
             use_pre_ig = False
             use_pre_invis = False
 
-        # Invis lands in 0.8s & lasts 4.6s -> drop blocker Invis at t_fb - 1.9s / -1.45s
+        # Invis lands in 0.8s & lasts 4.6s -> drop 1-2 blocker Invis at t_fb - 1.9 / -1.45s;
+        # for 3-Invis ultra-deep Fireball, start at t_fb - 2.35s (-2.35, -1.90, -1.45) so ALL 3 overlap cleanly at t_fb!
+        t_inv0_inst = (t_fb - 2.35) if len(invis_pts) >= 3 else (t_fb - 1.9)
         for k, (ix, iy) in enumerate(invis_pts):
-            add_spell(t_fb - 1.9 + k * 0.45, INVIS_SPELL_ID, ix, iy)
+            add_spell(t_inv0_inst + k * 0.45, INVIS_SPELL_ID, ix, iy)
         # Pre-drop 1x Ice Golem right in front of GW's landing spot to soak burst & freeze defenses/heroes!
         if use_pre_ig:
             ig_step = 1.2 / max(1.0, d_gw_t)
@@ -1831,9 +1983,10 @@ def compile_macro_plan(plan: MacroPlan, base_doc: Mapping[str, Any], *, base_ana
             t_wb_p = min(t_fb - 4.0, t_gw + 6.5)
             add_unit(max(t_gw + 2.0, t_wb_p), WALL_BREAKER_ID, gx, gy, role="gw_tesla_probe_wb")
         add_unit(t_gw + 12.0, ARCHER_ID, gx, gy)
-        # Drop Invis at t_fb - 1.85s / -1.35s (NOT -3.3s!) so Invis #1 NEVER expires before Fireball gate!
+        # Drop 1-2 Invis at t_fb - 1.85s / -1.40s; 3-Invis ultra-deep starts at t_fb - 2.30s (-2.30, -1.85, -1.40)
+        t_inv0_walk = (t_fb - 2.30) if len(invis_pts) >= 3 else (t_fb - 1.85)
         for k, (ix, iy) in enumerate(invis_pts):
-            add_spell(t_fb - 1.85 + k * 0.45, INVIS_SPELL_ID, ix, iy)
+            add_spell(t_inv0_walk + k * 0.45, INVIS_SPELL_ID, ix, iy)
         for k in range(plan.fb_eq_count):
             add_spell(t_fb - 0.40 + k * 0.14, EQ_SPELL_ID, plan.fb_eq_xy[0], plan.fb_eq_xy[1])
         add_ability(t_fb, GRAND_WARDEN_ID)
@@ -1841,7 +1994,7 @@ def compile_macro_plan(plan: MacroPlan, base_doc: Mapping[str, Any], *, base_ana
     # =========================================================================
     # PHASE 2: FLAME FLINGER SAFE-CORNER SIEGE + TRUE-THREAT RED-LINE ROCKET BALLOON SNIPE
     # =========================================================================
-    t_ff = max(5.5 if gm_v3 else 10.0, plan.ff_delay_s)
+    t_ff = max(2.0 if gm_v3 else 10.0, plan.ff_delay_s)
     # HARD GW-FF SPATIAL SEPARATION: NEVER drop Flame Flinger in the same corner as Grand Warden!
     ff_xy = snap_to_deployable(plan.ff_xy[0], plan.ff_xy[1], grid)
     ff_snipe_xy = plan.ff_snipe_xy
@@ -2144,6 +2297,7 @@ def compile_macro_plan(plan: MacroPlan, base_doc: Mapping[str, Any], *, base_ana
             push=_t(t_push),
             center=p_center,
             blast=plan.fb_target_xy,
+            blast_budget=max_invis_req,
             aq_anchor_xy=aq_anchor_xy,
             t_aq_tick=_t(t_aq_dep),
             reserve_recall_oven=gm_v3,

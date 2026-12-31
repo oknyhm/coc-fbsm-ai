@@ -27,10 +27,7 @@ def new_run(root):
 
 def save_setup(folder, base, config, profile, **params):
     root = Path(__file__).resolve().parents[2]
-    sources = [*root.glob("src/**/*.py")]
-    bench_ref = root / "benchmarks/p4_10_6_night2.py"
-    if bench_ref.exists():
-        sources.append(bench_ref)
+    sources = [*root.glob("src/**/*.py"), root / "benchmarks/p4_10_5_gm_v3_bench.py"]
     hashes = {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
               for path in sorted(sources)}
     sig = hashlib.sha256(json.dumps(base, sort_keys=True).encode()).hexdigest()
@@ -48,7 +45,10 @@ def viewer_doc(base, result, *, end_tick=None):
     # Keep the actual deployment offset of unified battles. Siege release (7855)
     # stores the time directly in c.t, not c.base.t.
     doc = copy.deepcopy(base)
-    end = end_tick or max(11250, int(result.get("battle_clock", {}).get("final_tick", 0)))
+    # Extending a natural wipe to the viewer's nominal limit lets lingering
+    # projectiles change destruction after the closed-loop label was recorded.
+    final_tick = int((result.get("battle_clock") or {}).get("final_tick") or result.get("finalTick") or 0)
+    end = int(end_tick) if end_tick is not None else (final_tick if final_tick > 0 else 11250)
     commands = [c for c in result["executed_commands"] if c["ct"] not in (7130, 8040, 7871)]
     if any(command_tick(c) > end for c in commands):
         raise ValueError("Refusing to truncate a replay with late commands")

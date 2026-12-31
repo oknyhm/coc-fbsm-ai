@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coc-fbsm-ai"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline hierarchical tactical planner, closed-loop skill executor, and noise-robust real-time search engine for TH19 Legend 1 Fireball Super Minion."
 readme = "README.md"
 license = {text = "MIT"}

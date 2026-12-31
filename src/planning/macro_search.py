@@ -147,8 +147,9 @@ def generate_initial_macro_plans(
             per_fb_queues.append(q)
             continue
         if gm_v3:
-            # P4.10.5 human-mined: ALWAYS cover BOTH instant drop-and-FB AND deep walk + Tesla-probe WB!
-            walk_options: tuple[float, ...] = (1.5, 18.0, 26.0) if fb.instant_feasible else (16.0, 24.0)
+            # P4.10.5 + P4.11.8 human-mined (r3/r4/r5 used 63-70s long GW walks!):
+            # Cover instant drop-and-FB, mid walk (18..26s), AND long Warden walk (46s)!
+            walk_options: tuple[float, ...] = (1.5, 18.0, 26.0, 46.0) if fb.instant_feasible else (16.0, 26.0, 46.0)
         else:
             walk_options = (1.5,) if fb.instant_feasible else ((1.5, 22.0) if fb.dist_gw_to_target <= 22.0 else (22.0,))
         th_edge, th_pos = _point_to_edge_and_pos(base.th_xy)
@@ -181,27 +182,50 @@ def generate_initial_macro_plans(
                     bk_m = "delayed_flank" if ((sn_idx + fb_i + w_idx) % 4 == 0) else "delayed_follow"
                     bk_del = 24.0 if bk_m == "delayed_flank" else 16.0
                     fl_sign = 1 if ((sn_idx + fb_i) % 2 == 0) else -1
-                    # Tighter push window (56..72s) + earlier Recall (70..92s) to crush 97% timeouts into 100% 3*!
-                    t_push = (58.0 if w_idx == 0 else max(60.0, walk_s + 30.0)) if (sn_idx % 2 == 0) else (68.0 if w_idx == 0 else max(70.0, walk_s + 36.0))
-                    t_rec = max(t_push + 8.0, min(116.0, t_push + (12.0 if (sn_idx % 2 == 0) else 22.0)))
+                    # Tighter push window (56..72s) for normal walks; for long walks (46s+), push right after FB (+12..18s)!
+                    if walk_s >= 40.0:
+                        t_push = min(92.0, walk_s + (14.0 if (sn_idx % 2 == 0) else 20.0))
+                    else:
+                        t_push = (58.0 if w_idx == 0 else max(60.0, walk_s + 30.0)) if (sn_idx % 2 == 0) else (68.0 if w_idx == 0 else max(70.0, walk_s + 36.0))
+                    t_rec = max(t_push + 8.0, min(122.0, t_push + (12.0 if (sn_idx % 2 == 0) else 22.0)))
                     push_pos = _th_aligned_push_pos(sn.aq_edge, sn.aq_edge_pos, base.th_xy)
                     safe_rec = pick_safe_recall_corner(
                         base, fb.gw_entry_xy, ff.ff_xy, sn.aq_xy, sn.dd_xy, (fb.target_cx, fb.target_cy)
                     )
                     guard_opt = ("auto" if ((sn_idx + ff_idx) % 2 == 0) else "both") if walk_s <= 3.0 else "none"
                     wb_probe = bool(walk_s > 3.0)
+                    # Competing 1-Invis, 2-Invis, AND 3-Invis ultra-deep Fireball budgets on high-value core clusters!
+                    base_invis_b = max(1, min(3, len(fb.invis_centers)))
+                    if base_invis_b == 3:
+                        fb_invis_b = 3
+                    elif fb.splash_value >= 24.0 and fb_i < 4 and ((sn_idx + w_idx) % 3 == 2):
+                        fb_invis_b = 3
+                    elif fb.splash_value >= 20.0 and walk_s >= 16.0 and ((sn_idx + w_idx) % 2 == 1):
+                        fb_invis_b = 2
+                    else:
+                        fb_invis_b = base_invis_b
+                    # CC-proximity-aware Flame Flinger timing (user tactical rule):
+                    # If CC is close to FF corner (< 16.5t), deploy FF LATER (>= 12s) so CC troops lure onto GW first;
+                    # if CC is far from FF corner, allow early FF (2.5s before GW on half of candidates) to beat time_fail!
+                    cc_close_to_ff = math.hypot(ff.ff_xy[0] - base.cc_xy[0], ff.ff_xy[1] - base.cc_xy[1]) < 16.5
+                    if cc_close_to_ff:
+                        ff_del = 12.0 if ff.recommended_rl_count <= 2 else 15.0
+                    elif ff.recommended_rl_count == 0 and ((sn_idx + w_idx) % 2 == 0):
+                        ff_del = 2.5
+                    else:
+                        ff_del = 6.0 if ff.recommended_rl_count <= 2 else 10.0
                     q.append(
                         MacroPlan(
                             fb_target_xy=(fb.target_cx, fb.target_cy),
                             gw_entry_xy=fb.gw_entry_xy,
                             gw_walk_s=walk_s,
-                            fb_invis_budget=max(1, len(fb.invis_centers)),
+                            fb_invis_budget=fb_invis_b,
                             fb_eq_count=2,
                             fb_eq_xy=fb.eq_center_xy,
                             gw_landing_guard=guard_opt,
                             ff_xy=ff.ff_xy,
                             ff_snipe_xy=ff.snipe_xy,
-                            ff_delay_s=6.0 if ff.recommended_rl_count <= 2 else 10.0,
+                            ff_delay_s=ff_del,
                             rl_snipe_count=ff.recommended_rl_count,
                             push_edge=sn.aq_edge,
                             push_center_pos=push_pos,
@@ -430,18 +454,27 @@ def mutate_macro_plan(
         # snipe edge/combo (aq_xy/dd_xy/core_eq_xy + eq_order), and BK mode/delay + Recall timing!
         gw_walk_s = plan.gw_walk_s
         gw_wb_probe = plan.gw_wb_probe
+        fb_invis_b = plan.fb_invis_budget
+        fb_eq_xy = plan.fb_eq_xy
         if rng.random() < 0.35 or failure_mode in ("core_no_th", "no_core"):
-            gw_walk_s = rng.choice([1.5, 14.0, 20.0, 26.0])
+            gw_walk_s = rng.choice([1.5, 14.0, 20.0, 26.0, 42.0, 54.0])
             gw_wb_probe = bool(gw_walk_s > 3.0) if rng.random() < 0.8 else (not plan.gw_wb_probe)
         elif gw_walk_s > 3.0:
-            gw_walk_s = max(8.0, min(36.0, gw_walk_s + rng.choice([-6.0, -3.0, 0.0, 3.0, 6.0])))
+            gw_walk_s = max(8.0, min(60.0, gw_walk_s + rng.choice([-8.0, -4.0, 0.0, 4.0, 8.0])))
+        if rng.random() < 0.30:
+            fb_invis_b = rng.choice([1, 2, 3])
+        if rng.random() < 0.25:
+            fb_eq_xy = (
+                round(max(2.0, min(48.0, fb_eq_xy[0] + rng.choice([-2.0, -1.0, 0.0, 1.0, 2.0]))), 2),
+                round(max(2.0, min(48.0, fb_eq_xy[1] + rng.choice([-2.0, -1.0, 0.0, 1.0, 2.0]))), 2),
+            )
         gw_guard = (
             rng.choice(["auto", "ice_golem", "invis", "both", "none"])
             if (gw_walk_s <= 3.0 and rng.random() < 0.45)
             else ("none" if gw_walk_s > 3.0 else plan.gw_landing_guard)
         )
 
-        # G2: Flame Flinger corner mutation among top-4 safe corners
+        # G2: Flame Flinger corner mutation among top-4 safe corners (CC-proximity-aware timing!)
         ff_xy = plan.ff_xy
         ff_snipe_xy = plan.ff_snipe_xy
         rl_snipe_count = plan.rl_snipe_count
@@ -453,7 +486,13 @@ def mutate_macro_plan(
                 ff_xy = ch_ff.ff_xy
                 ff_snipe_xy = ch_ff.snipe_xy
                 rl_snipe_count = ch_ff.recommended_rl_count
-                ff_delay_s = rng.choice([5.5, 8.0, 12.0])
+                cc_close_m = math.hypot(ff_xy[0] - base.cc_xy[0], ff_xy[1] - base.cc_xy[1]) < 16.5
+                if cc_close_m:
+                    ff_delay_s = rng.choice([11.0, 14.0, 18.0])
+                elif rl_snipe_count == 0:
+                    ff_delay_s = rng.choice([2.5, 5.5, 9.0])
+                else:
+                    ff_delay_s = rng.choice([5.5, 8.0, 12.0])
 
         # G3: Snipe combo direction & EQ ordering mutation (unlocks ALL 4 push edges!)
         push_edge = plan.push_edge
@@ -509,6 +548,8 @@ def mutate_macro_plan(
         return replace(
             plan,
             gw_walk_s=round(gw_walk_s, 1),
+            fb_invis_budget=fb_invis_b,
+            fb_eq_xy=fb_eq_xy,
             gw_landing_guard=gw_guard,
             gw_wb_probe=gw_wb_probe,
             ff_xy=ff_xy,

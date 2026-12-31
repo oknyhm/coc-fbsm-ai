@@ -152,24 +152,19 @@ def build_batch1_splits(*, save: bool = True) -> dict[str, Any]:
     return splits
 
 
-def training_castle(doc, *, seed: int, scenario="auto"):
-    """Return a training-only copy. Each composition uses exactly 60 housing."""
+def training_castle(doc, *, seed: int, scenario="auto", weights=None):
+    """Six ranked scenarios. legacy_auto reproduces the old three-way curriculum."""
+    from src.sim.garrison import configure_defense
     from random import Random
     from src.planning.macro_plan import analyze_base
     import math
-    groups = {
-        "ice4": [(4000058, 4, 8)],
-        "ice2_golem": [(4000058, 2, 8), (4000013, 1, 15)],
-        "hunters_furnace": [(4000082, 7, 4), (4000150, 1, 3)],
-    }
-    if scenario == "auto":
+    if scenario == "legacy_auto":
+        groups = ("ice4", "ice2_golem", "hunters_furnace")
         base = analyze_base(doc["level"], include_fireball_candidates=False)
         dist = min((math.dist(base.cc_xy,p) for p in base.redline_tiles), default=50)
         # Curriculum heuristic, not an estimate of real opponent frequencies.
         scenario = Random(seed).choices(list(groups), weights=(1,1,4) if dist <= 10 else (3,3,1))[0]
-    out = copy.deepcopy(doc)
-    out["defender"]["alliance_units"] = [dict(id=i,cnt=n,lvl=l) for i,n,l in groups[scenario]]
-    return out
+    return configure_defense(doc, castle=scenario, seed=seed, **({"weights": weights} if weights is not None else {}))
 
 
 def load_th19_layout_as_legend1_doc(
@@ -178,6 +173,9 @@ def load_th19_layout_as_legend1_doc(
     gold: int = 33_000_000,
     seed: int = 1798200001,
     training_cc_seed: int | None = None,
+    castle: str | None = None,
+    guardian: str | None = None,
+    variant: str | None = None,
 ) -> dict[str, Any]:
     """Convert any ``th19-batch1`` layout JSON into a runnable maxed TH19 Legend 1 Fireball SM sim doc."""
     tpl = _load_canonical_template()
@@ -253,4 +251,9 @@ def load_th19_layout_as_legend1_doc(
     doc["level"]["traps"] = traps
     if hero_flags:
         doc["level"]["heroFlags"] = hero_flags
-    return doc if training_cc_seed is None else training_castle(doc, seed=training_cc_seed)
+    if guardian is not None or variant is not None:
+        from src.sim.garrison import configure_defense
+        doc = configure_defense(doc, guardian=guardian, variant=variant)
+    if castle is not None or training_cc_seed is not None:
+        doc = training_castle(doc, seed=training_cc_seed or 0, scenario=castle or "auto")
+    return doc

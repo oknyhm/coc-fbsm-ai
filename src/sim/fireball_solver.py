@@ -409,7 +409,98 @@ def solve_invisibility_for_target(
             )
 
     if best2 is not None and best2.bottleneck_margin > best_sol.bottleneck_margin + 0.05:
-        return best2
+        best_sol = best2
+    if max_spells < 3 or len(blockers) < 3 or best_sol.bottleneck_margin >= min_desired_margin:
+        return best_sol
+
+    # 3. Try 3 Invisibility spells (ultra-deep core Fireball!):
+    # Build fast geometric 3-way partitions (angular contiguous triples + x/y/diag splits + 3-medoids)
+    # so solving stays <2ms even on dense 10-blocker core pockets!
+    triples: list[tuple[list[DefenseBuilding], list[DefenseBuilding], list[DefenseBuilding]]] = []
+    seen_parts: set[tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]] = set()
+
+    def _add_triple(g1: list[DefenseBuilding], g2: list[DefenseBuilding], g3: list[DefenseBuilding]) -> None:
+        if not g1 or not g2 or not g3:
+            return
+        for g in (g1, g2, g3):
+            if len(g) >= 2 and max(math.hypot(a.cx - b.cx, a.cy - b.cy) for a, b in itertools.combinations(g, 2)) > 2.0 * radius:
+                return
+        key = tuple(sorted((tuple(sorted(b.uid for b in g1)), tuple(sorted(b.uid for b in g2)), tuple(sorted(b.uid for b in g3)))))
+        if key not in seen_parts:
+            seen_parts.add(key)
+            triples.append((g1, g2, g3))
+
+    orderings = [
+        sorted(blockers, key=lambda b: math.atan2(b.cy - target.cy, b.cx - target.cx)),
+        sorted(blockers, key=lambda b: b.cx),
+        sorted(blockers, key=lambda b: b.cy),
+        sorted(blockers, key=lambda b: b.cx + b.cy),
+        sorted(blockers, key=lambda b: b.cx - b.cy),
+    ]
+    for seq in orderings:
+        m = len(seq)
+        for i in range(1, m - 1):
+            for j in range(i + 1, m):
+                _add_triple(seq[:i], seq[i:j], seq[j:])
+        # Also cyclic shifts on angular ordering for wrap-around clusters
+        if seq is orderings[0] and m <= 10:
+            for shift in range(1, m):
+                rot = seq[shift:] + seq[:shift]
+                for i in range(1, m - 1):
+                    for j in range(i + 1, m):
+                        _add_triple(rot[:i], rot[i:j], rot[j:])
+
+    # Greedy furthest-point 3-medoid assignment (catches radial + angular pockets missed by linear cuts!)
+    if len(blockers) >= 3:
+        for seed_i in range(min(4, len(blockers))):
+            s0 = blockers[seed_i]
+            s1 = max(blockers, key=lambda b: math.hypot(b.cx - s0.cx, b.cy - s0.cy))
+            s2 = max(blockers, key=lambda b: min(math.hypot(b.cx - s0.cx, b.cy - s0.cy), math.hypot(b.cx - s1.cx, b.cy - s1.cy)))
+            if len({s0.uid, s1.uid, s2.uid}) == 3:
+                gs: list[list[DefenseBuilding]] = [[], [], []]
+                seeds_3 = (s0, s1, s2)
+                for b in blockers:
+                    bi = min(range(3), key=lambda k: math.hypot(b.cx - seeds_3[k].cx, b.cy - seeds_3[k].cy))
+                    gs[bi].append(b)
+                _add_triple(gs[0], gs[1], gs[2])
+
+    best3: InvisSolution | None = None
+    circle_cache: dict[tuple[int, ...], tuple[tuple[float, float], float, float, float]] = {}
+
+    def _cached_circle(g: list[DefenseBuilding]) -> tuple[tuple[float, float], float, float, float]:
+        ck = tuple(sorted(b.uid for b in g))
+        res = circle_cache.get(ck)
+        if res is None:
+            res = solve_single_invis_circle(g, target, radius=radius)
+            circle_cache[ck] = res
+        return res
+
+    for g1, g2, g3 in triples:
+        p1, b1, cv1, ex1 = _cached_circle(g1)
+        if best3 is not None and b1 <= best3.bottleneck_margin:
+            continue
+        p2, b2, cv2, ex2 = _cached_circle(g2)
+        if best3 is not None and min(b1, b2) <= best3.bottleneck_margin:
+            continue
+        p3, b3, cv3, ex3 = _cached_circle(g3)
+        bot = min(b1, b2, b3)
+        if best3 is None or bot > best3.bottleneck_margin:
+            best3 = InvisSolution(
+                feasible=(bot > 0.0),
+                num_spells=3,
+                centers=(p1, p2, p3),
+                min_cover_margin=round(min(cv1, cv2, cv3), 4),
+                min_exclude_margin=round(min(ex1, ex2, ex3), 4),
+                bottleneck_margin=round(bot, 4),
+                blocker_ids=b_ids,
+                target_id=target.uid,
+            )
+
+    if best3 is not None and (
+        (not best_sol.feasible and best3.feasible)
+        or (best3.bottleneck_margin > best_sol.bottleneck_margin + 0.08)
+    ):
+        return best3
     return best_sol
 
 

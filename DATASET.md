@@ -14,7 +14,18 @@
 | `datasets/night2_splits.csv` | 200 行 | Night 2 完整 200 阵实验分组清单（含 `d4_family`、`source_sha256`、`release_sha256`） |
 | `datasets/replays/unstable/` | 3 份匿名 JSON | 规范化仿真模板（`replay4/6/7`，用于单测、满级建筑/陷阱原型提取与 P0/P3 基准） |
 | `examples/replays/` | 3 份匿名 JSON | Night 2 原生引擎验证通过的 AI 三星回放样例（含 `th19-atrasis-08` 16/16 样例） |
-| `benchmarks/results/` | 4 份数据 + 1 份复算脚本 | Night 2（198 阵）与 25 秒基准（16 阵）的逐阵统计表与一键复算脚本 |
+| `benchmarks/results/` | 8 份数据 + 1 份复算脚本 | 含 `v0.1.0` 的 Night 2（198 阵）与 25s v1（16 阵），以及 `v0.2.0` 新增 4 份 6 援军研究 CSV（200 / 33 / 32 / 20 阵）与一键复算脚本 |
+
+### `v0.2.0` 新增 4 份可复算 CSV 字段与来源说明
+
+> **重要边界**：以下 4 份 `v0.2.0` 实验表对应的阵型来自新一代私有 TH19 研究切分，其 `case_id` 与仓库 `layouts/` 中的旧 200 阵无交集；仓库内暂不随附这批新阵型原始 JSON（80 张 `sealed` 盲测阵亦完全隔离未触碰）。因此，仓库支持 **① 全部 6 份 CSV 一键复算** 与 **② 仓库内旧 200 阵静态规划/新版搜索试跑**，但不直接提供这 4 份表对应新阵型的离线全量重跑输入。
+
+| 文件 | 行数 | 样本来源与分组 | 关键字段 |
+|---|---:|---|---|
+| `benchmarks/results/night4_200base_per_base.csv` | 200 | 私有 `search` 开发集 200 阵（4 执行种子 × 6 援军 = 24 条件/阵） | `case_id, guardian, n_runs, old_3star, old_low, old_mean_dest, new_3star, new_low, new_mean_dest, extra_total` |
+| `benchmarks/results/live25s_v2_3s2c_33reserve.csv` | 33 | 私有 `reserve` 阵型 33 阵（25s 交替墙钟搜索 + 4 执行种子 × 6 援军复验） | `case_id, guardian, n_runs, elapsed_1s6c_s, delivered_1s6c, three_star_1s6c, low_star_1s6c, elapsed_3s2c_s, delivered_3s2c, three_star_3s2c, low_star_3s2c, changed_winner, extra_total` |
+| `benchmarks/results/funnel_32dev_p4119c.csv` | 32 | 私有 `paired_dev` 开发集 32 阵（每阵抽查 8 候选 + 离线历史冠军 × 24 条件） | `case_id, guardian, n_runs, {pool_best,finalist_best,winner_1s6c,winner_3s2c,incumbent_only,winner_3s2c_inc}_{3star,low,dest}, elim_beat_fin, extra_total` |
+| `benchmarks/results/wizard_p0_20base_ablation.csv` | 20 | 从 Night 4 挑选的 10 张稳定阵 + 10 张高摧毁超时阵（9 臂 × 24 条件） | `case, bucket, {A,B,S,C,D,E,F,G,H}_{triples,low,dest,casts,seen}` |
 
 ---
 

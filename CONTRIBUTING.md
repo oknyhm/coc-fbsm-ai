@@ -8,7 +8,7 @@
 
 ### A. 无需原生仿真引擎即可直接参与（纯 Python，开箱即跑）
 1. **火球与多隐身几何优化（`src/sim/fireball_solver.py`）**：
-   - 改进 2-隐身圆心联合求解的速度与覆盖余量，或增加对突发隐藏电塔的鲁棒性分析；
+   - 改进 2/3-隐身圆心联合求解的速度与覆盖余量，或增加对突发隐藏电塔的鲁棒性分析；
 2. **困难阵候选空间扩展（`src/planning/macro_plan.py`、`src/planning/macro_search.py`）**：
    - 针对双隐身塔、孤岛回字核心阵等目前无解阵型，扩展更多合法火球落点、组合技角度与开墙/主推变体；
 3. **静态规划可视化增强（`examples/visualize_plan.py`）**：
@@ -17,8 +17,8 @@
    - 为边界几何场景、兵种法术守恒或闭环状态机补充更多回归用例。
 
 ### B. 需要部署上游引擎 `NathanNT/clash-battle-engine` 后参与
-1. **P6 轻量级 ValueNet 候选排序**：
-   - 利用 Night 2 仿真标签训练 GBDT / MLP / GNN 排序模型，直接对接 `src/planning/live_25s_search.py` 中的 `candidate_scorer(plan, base_analysis) -> float` 接口，在 25 秒基准上提交对照结果；
+1. **P6 轻量级 ValueNet / GBDT 候选排序**：
+   - 训练轻量排序模型，对接 `src/planning/fast_search.py`（逐方案 `candidate_scorer(plan, base_analysis) -> float`）或 `src/planning/live_25s_search.py`（批量 `candidate_scorer`），在 25 秒基准上提交按阵型家族隔离的对照结果；
 2. **高摧毁超时局（`92%–99% 2★`）收尾专项优化**：
    - 优化早召回窗口与残局收尾杂兵调度，并附带独立留出种子（Held-out Empirical Seeds）消融数据；
 3. **全新未见阵型家族基准与算法对比榜**：

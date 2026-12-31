@@ -8,8 +8,6 @@ from pathlib import Path
 import random
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-
 from src.planning.macro_plan import (
     ARCHER_QUEEN_ID,
     BARBARIAN_KING_ID,
@@ -214,7 +212,7 @@ class TestP4105GmV3(unittest.TestCase):
         from src.sim.base_loader import load_th19_layout_as_legend1_doc
 
         # 5a. next-28 S_mid sits 13.6t from Town Hall -> TH Guardian kills FF! Must NOT be ranked #1!
-        p28 = ROOT / "layouts/th19-next200/captures/th19-next-28.json"
+        p28 = Path("d:/coc_ai/layouts/th19-next200/captures/th19-next-28.json")
         if p28.exists():
             d28 = load_th19_layout_as_legend1_doc(p28)
             b28 = analyze_base(d28["level"], include_fireball_candidates=False)
@@ -226,7 +224,7 @@ class TestP4105GmV3(unittest.TestCase):
             self.assertNotEqual(ranked28[0].corner_name, "S_mid")
 
         # 5b. public-07 GW=(0.5, 0.5) + FB=(13.5, 12.6): CC=(21.5, 21.5) is NOT lured -> combos target CC!
-        p07 = ROOT / "layouts/th19-public200/captures/th19-public-07.json"
+        p07 = Path("d:/coc_ai/layouts/th19-public200/captures/th19-public-07.json")
         if p07.exists():
             d07 = load_th19_layout_as_legend1_doc(p07)
             b07 = analyze_base(d07["level"], include_fireball_candidates=False)

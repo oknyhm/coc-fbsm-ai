@@ -5,8 +5,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-
 from benchmarks.p4_10_6_night2 import load_case_doc
 from src.planning.live_25s_search import run_live_25s_search
 from src.planning.selection import choose_stage2
@@ -73,10 +71,10 @@ class TestP4107P0(unittest.TestCase):
 
     def test_3_night2_replay_source_loader_handles_basea_r4_and_basec_r7(self) -> None:
         for cid, rel in [
-            ("BaseA_r4", "datasets/replays/unstable/replay4_ts1798120058_sim.json"),
-            ("BaseC_r7", "datasets/replays/unstable/replay7_ts1798198123_sim.json"),
+            ("BaseA_r4", "datasets/replays/unstable/replay4_sim.json"),
+            ("BaseC_r7", "datasets/replays/unstable/replay7_sim.json"),
         ]:
-            p = ROOT / rel
+            p = Path("d:/coc_ai") / rel
             if p.exists():
                 doc = load_case_doc({"case_id": cid, "source": "replay", "path": rel})
                 self.assertEqual(doc["battleModifier"], 92000001)
